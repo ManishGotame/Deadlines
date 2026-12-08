@@ -75,6 +75,7 @@ final class DeadlineStore: ObservableObject {
     @Published private(set) var reminderLists: [EKCalendar] = []
     private var remindersGranted = false
     private var loadToken = 0
+    @Published private(set) var isRefreshing = false
     @Published private(set) var now = Date()
     @Published private(set) var doneIDs: Set<String>
 
@@ -206,6 +207,9 @@ final class DeadlineStore: ObservableObject {
     func reload() {
         now = Date()
         guard access == .granted else { return }
+        loadToken += 1
+        let token = loadToken
+        isRefreshing = true
 
         calendars = eventStore.calendars(for: .event).sorted {
             $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending
@@ -245,11 +249,7 @@ final class DeadlineStore: ObservableObject {
                 if !showOverdue && isOverdue(item) { return nil }
                 return item
             }
-        items = eventItems.sorted { $0.date < $1.date }
-
-        loadToken += 1
-        let token = loadToken
-        guard !chosenLists.isEmpty else { return }
+        guard !chosenLists.isEmpty else { finishReload(eventItems, token: token); return }
         let predicate = eventStore.predicateForIncompleteReminders(
             withDueDateStarting: start, ending: end, calendars: chosenLists)
         eventStore.fetchReminders(matching: predicate) { [weak self] reminders in
@@ -273,8 +273,18 @@ final class DeadlineStore: ObservableObject {
                 let extra = fetched.filter {
                     !self.doneIDs.contains($0.id) && (self.showOverdue || !self.isOverdue($0))
                 }
-                self.items = (eventItems + extra).sorted { $0.date < $1.date }
+                self.finishReload(eventItems + extra, token: token)
             }
+        }
+    }
+
+    /// Swap in the new list in one go (only if it changed), and keep the spinner up briefly so it doesn't just flash.
+    private func finishReload(_ new: [Deadline], token: Int) {
+        let sorted = new.sorted { $0.date < $1.date }
+        if sorted != items { items = sorted }
+        Task {
+            try? await Task.sleep(for: .milliseconds(600))
+            if token == loadToken { isRefreshing = false }
         }
     }
 
@@ -479,6 +489,8 @@ struct DeadlineListView: View {
     private var footer: some View {
         HStack {
             Button(showingSettings ? "Back" : "Settings") { showingSettings.toggle() }
+            // Opacity, not if/else, so the footer layout never shifts.
+            ProgressView().controlSize(.small).opacity(store.isRefreshing ? 1 : 0)
             Spacer()
             Button("Open Reminders") { NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Reminders.app")) }
             Button("Quit") { NSApp.terminate(nil) }
