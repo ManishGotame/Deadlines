@@ -303,10 +303,16 @@ final class DeadlineStore: ObservableObject {
 
     // MARK: Done
 
+    /// Reminders get completed for real (syncs to iPhone). Events can't be completed, so they're hidden locally.
     func markDone(_ d: Deadline) {
+        items.removeAll { $0.id == d.id }
+        if d.isReminder, let r = eventStore.calendarItem(withIdentifier: d.eventID) as? EKReminder {
+            r.isCompleted = true
+            do { try eventStore.save(r, commit: true); return }
+            catch { NSLog("Deadlines: completing reminder failed: \(error)") }
+        }
         doneIDs.insert(d.id)
         defaults.set(Array(doneIDs), forKey: Keys.done)
-        items.removeAll { $0.id == d.id }
     }
 
     func restoreDone() {
@@ -518,7 +524,7 @@ struct DeadlineRow: View {
             if hovering {
                 Button { store.markDone(item) } label: { Image(systemName: "checkmark.circle") }
                     .buttonStyle(.borderless)
-                    .help("Mark as done (hides it from this list)")
+                    .help(item.isReminder ? "Complete in Reminders" : "Mark as done (hides it from this list)")
             }
             Text(store.relativeLabel(item))
                 .font(.caption.weight(.semibold))
