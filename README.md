@@ -2,6 +2,8 @@
 
 A tiny macOS menu bar app that lists your upcoming deadlines from Apple Calendar and Reminders.
 
+**Website:** [deadlines.manishgotame.com.np](https://deadlines.manishgotame.com.np)
+
 <img src="docs/demo.gif" alt="Animation: a reminder spoken to Siri on an iPhone appears in the Deadlines popup on a Mac" width="840">
 
 The menu bar shows a calendar icon and a countdown to the next deadline (`14h`, `2d`, `⚠︎1 · 2d` when something is overdue). Click it for the full list, grouped into Overdue / Today / Tomorrow / Next 7 days / Later.
